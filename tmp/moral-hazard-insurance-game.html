@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<!--
+  The Founders' Health Plan: a one-player game in which the student runs a
+  three-person insurance pool and discovers ex-post moral hazard on their own.
+  Fully self-contained: no libraries, no network calls, no data collection.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Founders' Health Plan</title>
+<style>
+  :root {
+    --blue: #2851C2;
+    --orange: #E69F00;
+    --teal: #009E73;
+    --slate: #8C96A0;
+    --ink: #1c2330;
+    --muted: #5b6573;
+    --paper: #f6f4ef;
+    --card: #ffffff;
+    --line: #dcd8cf;
+    --good: #0b6b4f;
+    --bad: #9b2c1f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  .page { max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; }
+
+  /* ---------- Header and progress ---------- */
+  .masthead { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
+  .masthead h1 { font-family: Georgia, "Times New Roman", serif; font-size: 1.35rem; margin: 0; }
+  .masthead .company { color: var(--muted); font-size: 0.9rem; }
+  .progress { display: flex; gap: 6px; margin: 14px 0 16px; padding: 0; list-style: none; }
+  .progress li {
+    flex: 1; text-align: center; font-size: 0.74rem; letter-spacing: 0.03em; text-transform: uppercase;
+    padding: 6px 2px; border-radius: 4px; background: #e9e5db; color: var(--muted);
+  }
+  .progress li.done { background: #cfd8f1; color: var(--ink); }
+  .progress li.current { background: var(--blue); color: #fff; font-weight: 600; }
+
+  /* ---------- The three founders ---------- */
+  .founders { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .founder {
+    background: var(--card); border: 2px solid var(--line); border-radius: 10px;
+    padding: 10px 8px; text-align: center; transition: border-color 0.08s, transform 0.08s;
+  }
+  .founder .avatar {
+    width: 42px; height: 42px; border-radius: 50%; margin: 0 auto 4px; color: #fff;
+    display: flex; align-items: center; justify-content: center; font-weight: 700;
+  }
+  .founder .name { font-weight: 600; font-size: 0.95rem; }
+  .founder .role { color: var(--muted); font-size: 0.78rem; }
+  .founder .status { font-size: 0.85rem; margin-top: 4px; min-height: 1.3em; font-variant-numeric: tabular-nums; }
+  .founder.spotlight { border-color: var(--ink); transform: translateY(-3px); }
+  .founder.sick { border-color: var(--bad); background: #fbeeeb; }
+  .founder .status.in-debt { color: var(--bad); font-weight: 600; }
+
+  /* ---------- The main card ---------- */
+  .stage { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px 22px 24px; }
+  .kicker { color: var(--blue); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .stage h2 { font-family: Georgia, "Times New Roman", serif; font-size: 1.5rem; line-height: 1.25; margin: 4px 0 12px; }
+  .stage h2:focus { outline: none; }
+  .stage p { margin: 0 0 12px; }
+  .small { font-size: 0.86rem; color: var(--muted); }
+  .good { color: var(--good); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+
+  .bubble { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; }
+  .bubble .who {
+    flex: none; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-size: 0.8rem; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; margin-top: 2px;
+  }
+  .bubble .words { background: #f1efe9; border-radius: 4px 12px 12px 12px; padding: 8px 12px; }
+  .bubble .words b { font-size: 0.82rem; display: block; color: var(--muted); }
+
+  .callout { border-left: 4px solid var(--orange); background: #fdf6e3; padding: 10px 14px; margin: 0 0 14px; border-radius: 0 6px 6px 0; }
+  .callout.blue { border-left-color: var(--blue); background: #eef2fb; }
+
+  /* ---------- Buttons and choices ---------- */
+  .choices { display: grid; gap: 10px; margin-top: 16px; }
+  .choices.two-up { grid-template-columns: 1fr 1fr; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; border: 2px solid var(--blue);
+    background: var(--blue); color: #fff; padding: 11px 16px; font-weight: 600; text-align: left;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  button.option { background: #fff; color: var(--ink); border-color: var(--line); font-weight: 500; }
+  button.option:hover { border-color: var(--blue); filter: none; }
+  button.option .detail { display: block; font-size: 0.85rem; color: var(--muted); font-weight: 400; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; text-decoration: line-through; }
+  .waiting { margin-top: 16px; color: var(--muted); font-style: italic; }
+
+  /* ---------- Pharmacy cards ---------- */
+  .pill-card { border: 2px solid var(--line); border-radius: 10px; padding: 14px; background: #fff; color: var(--ink); font-weight: 400; }
+  .pill-card:hover { border-color: var(--blue); filter: none; }
+  .pill-card .pill-name { font-weight: 700; font-size: 1.1rem; }
+  .pill-card dl { margin: 8px 0 0; display: grid; grid-template-columns: auto auto; gap: 2px 10px; font-size: 0.9rem; }
+  .pill-card dt { color: var(--muted); }
+  .pill-card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .pill-card .you-pay dt, .pill-card .you-pay dd { font-size: 1.02rem; color: var(--ink); padding-top: 6px; }
+
+  /* ---------- Tables ---------- */
+  table { border-collapse: collapse; width: 100%; margin: 0 0 14px; font-size: 0.92rem; }
+  th, td { padding: 7px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
+  table.debrief td:first-child { white-space: nowrap; vertical-align: top; }
+
+  /* ---------- Cost-versus-value bars ---------- */
+  .bar-row { margin: 0 0 10px; }
+  .bar-row .bar-label { font-size: 0.9rem; margin-bottom: 3px; }
+  .bar { height: 26px; border-radius: 4px; }
+  .bar.cost { background: var(--blue); }
+  .bar.value { background: repeating-linear-gradient(45deg, var(--orange), var(--orange) 6px, #f4cf73 6px, #f4cf73 12px); }
+
+  /* ---------- Plan designer ---------- */
+  .designer label { font-weight: 600; display: block; margin-bottom: 4px; }
+  .designer input[type=range] { width: 100%; accent-color: var(--blue); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .tile .tile-label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .tile .tile-value { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .chart-subtitle { font-size: 0.85rem; color: var(--muted); margin: 0 0 2px; }
+  svg text { font-family: inherit; }
+  ol.questions li { margin-bottom: 8px; }
+
+  @media (max-width: 560px) {
+    body { font-size: 16px; }
+    .stage { padding: 18px 16px 20px; }
+    .choices.two-up, .tiles { grid-template-columns: 1fr; }
+    .founder .role { display: none; }
+    .progress li { font-size: 0.62rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { .founder { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <h1>The Founders' Health Plan</h1>
+    <span class="company">Tangent, Inc. &middot; three employees &middot; zero benefits</span>
+  </header>
+  <ol class="progress" id="progress" aria-label="Progress"></ol>
+  <section class="founders" id="founders" aria-label="The three founders"></section>
+  <main class="stage" id="stage" aria-live="polite"></main>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   The numbers behind the game
+   ============================================================ */
+
+const FOUNDERS = [
+  { name: "You",    role: "CFO and treasurer", initial: "Y", color: "#2851C2", dash: "" },
+  { name: "Priya",  role: "CTO",               initial: "P", color: "#E69F00", dash: "8 5" },
+  { name: "Marcus", role: "CEO",               initial: "M", color: "#009E73", dash: "2 5" }
+];
+const YOU = 0;
+
+// Act 1: the hospital bill
+const STARTING_SAVINGS = 5000;
+const SAVED_FROM_SALARY_EACH_YEAR = 4000;
+const HOSPITAL_BILL = 10000;
+const POOL_PREMIUM = HOSPITAL_BILL / 3;
+const UNINSURED_YEARS = 4;
+const POOLED_YEARS = 4;
+
+// Acts 2 to 4: the two medications
+const MEDICATIONS = {
+  A: { name: "Medication A", price: 50,  worth_to_patient: 60, side_effect: "A mild headache" },
+  B: { name: "Medication B", price: 100, worth_to_patient: 75, side_effect: "None" }
+};
+const MEDICATION_YEARS = 3;
+const EXTRA_COST_OF_B = MEDICATIONS.B.price - MEDICATIONS.A.price;                        // $50
+const EXTRA_WORTH_OF_B = MEDICATIONS.B.worth_to_patient - MEDICATIONS.A.worth_to_patient; // $15
+
+const PROGRESS_LABELS = ["1 · The pool", "2 · The pharmacy", "3 · Free meds", "4 · The redesign", "Debrief"];
+
+const HOSPITAL_STORIES = [
+  "an appendectomy", "a kidney stone", "an e-scooter crash", "a pickleball injury",
+  "a trust fall gone wrong at the offsite", "a bad oyster at an investor dinner"
+];
+
+/* ============================================================
+   Game state
+   ============================================================ */
+
+let state;
+
+function freshState() {
+  return {
+    progress_index: -1,
+    spotlight_index: null,
+    sick_index: null,
+    show_savings: false,
+    savings_history: [[STARTING_SAVINGS, STARTING_SAVINGS, STARTING_SAVINGS]],
+    act1_premium_guess: null,
+    act2_records: [],          // one entry per year: { sick_index, medication }
+    act3_records: [],
+    act3_premium: null,
+    act4_copay: null
+  };
+}
+
+/* ============================================================
+   Small helpers
+   ============================================================ */
+
+function formatDollars(amount, wholeDollars = false) {
+  const rounded = wholeDollars ? Math.round(amount) : Math.round(amount * 100) / 100;
+  const showCents = !wholeDollars && Math.abs(rounded % 1) > 0.004;
+  const digits = showCents ? 2 : 0;
+  const text = Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return (rounded < 0 ? "−$" : "$") + text;
+}
+
+function formatSigned(amount) {
+  return (amount > 0 ? "+" : "") + formatDollars(amount);
+}
+
+function randomInteger(count) {
+  return Math.floor(Math.random() * count);
+}
+
+function speech(founderIndex, words) {
+  const founder = FOUNDERS[founderIndex];
+  return `<div class="bubble">
+    <div class="who" style="background:${founder.color}">${founder.initial}</div>
+    <div class="words"><b>${founder.name}</b>${words}</div>
+  </div>`;
+}
+
+/* ============================================================
+   Rendering: progress bar, founders, and the main card
+   ============================================================ */
+
+function renderProgress() {
+  document.getElementById("progress").innerHTML = PROGRESS_LABELS.map((label, index) => {
+    const status = index < state.progress_index ? "done" : index === state.progress_index ? "current" : "";
+    return `<li class="${status}">${label}</li>`;
+  }).join("");
+}
+
+function renderFounders() {
+  const latestSavings = state.savings_history[state.savings_history.length - 1];
+  document.getElementById("founders").innerHTML = FOUNDERS.map((founder, index) => {
+    const classes = ["founder"];
+    if (index === state.spotlight_index) classes.push("spotlight");
+    if (index === state.sick_index) classes.push("sick");
+    let status = "";
+    if (state.show_savings) {
+      const savings = latestSavings[index];
+      status = `<div class="status ${savings < 0 ? "in-debt" : ""}">${savings < 0 ? "Debt" : "Savings"}: ${formatDollars(Math.abs(savings), true)}</div>`;
+    } else if (index === state.sick_index) {
+      status = `<div class="status">Sick this year</div>`;
+    } else {
+      status = `<div class="status">&nbsp;</div>`;
+    }
+    return `<div class="${classes.join(" ")}">
+      <div class="avatar" style="background:${founder.color}">${founder.initial}</div>
+      <div class="name">${founder.name}</div>
+      <div class="role">${founder.role}</div>
+      ${status}
+    </div>`;
+  }).join("");
+}
+
+// Draws one screen. `choices` is a list of { label, detail, onPick, kind, disabled }.
+function showScene({ kicker, title, body, choices = [], twoUp = false, afterRender }) {
+  const stage = document.getElementById("stage");
+  stage.innerHTML = `
+    <div class="kicker">${kicker}</div>
+    <h2 tabindex="-1">${title}</h2>
+    ${body}
+    <div class="choices ${twoUp ? "two-up" : ""}" id="choices"></div>`;
+
+  const choiceBox = document.getElementById("choices");
+  choices.forEach(choice => {
+    const button = document.createElement("button");
+    if (choice.kind) button.className = choice.kind;
+    button.innerHTML = choice.label + (choice.detail ? `<span class="detail">${choice.detail}</span>` : "");
+    button.disabled = Boolean(choice.disabled);
+    button.addEventListener("click", choice.onPick);
+    choiceBox.appendChild(button);
+  });
+
+  renderProgress();
+  renderFounders();
+  if (afterRender) afterRender();
+  stage.querySelector("h2").focus({ preventScroll: true });
+  document.getElementById("progress").scrollIntoView({ block: "start", behavior: "auto" });
+}
+
+// A multiple-choice question that lets the student retry until correct.
+function askQuestion({ kicker, title, body, options, onCorrect }) {
+  const triedWrong = new Set();
+
+  function draw(feedbackHtml) {
+    showScene({
+      kicker, title,
+      body: body + (feedbackHtml || ""),
+      choices: options.map((option, index) => ({
+        label: option.label,
+        kind: "option",
+        disabled: triedWrong.has(index),
+        onPick: () => {
+          if (option.correct) {
+            showScene({
+              kicker, title,
+              body: body + `<div class="callout blue"><span class="good">Yes.</span> ${option.feedback}</div>`,
+              choices: [{ label: "Continue", onPick: onCorrect }]
+            });
+          } else {
+            triedWrong.add(index);
+            draw(`<div class="callout"><span class="bad">Not quite.</span> ${option.feedback}</div>`);
+          }
+        }
+      }))
+    });
+  }
+  draw("");
+}
+
+// The "wheel of misfortune": flickers across the founders and lands on one.
+function spinToFounder(targetIndex, onDone) {
+  document.getElementById("choices").outerHTML = `<div class="waiting">The wheel of misfortune is spinning&hellip;</div>`;
+  state.sick_index = null;
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const totalTicks = reducedMotion ? targetIndex : 9 + targetIndex;
+  let tick = reducedMotion ? targetIndex : 0;
+
+  function step() {
+    state.spotlight_index = tick % FOUNDERS.length;
+    if (tick === totalTicks) {
+      state.sick_index = targetIndex;
+      renderFounders();
+      setTimeout(onDone, 450);
+      return;
+    }
+    renderFounders();
+    tick += 1;
+    setTimeout(step, 70 + tick * 14);
+  }
+  step();
+}
+
+function clearSpotlight() {
+  state.spotlight_index = null;
+  state.sick_index = null;
+}
+
+/* ============================================================
+   Introduction
+   ============================================================ */
+
+function showIntroduction() {
+  state = freshState();
+  showScene({
+    kicker: "Welcome",
+    title: "Congratulations on the new job. There is no health plan.",
+    body: `
+      <p>You are the CFO of <b>Tangent</b>, a three-person startup that has pivoted twice and currently sells
+      something involving AI and standing desks. Your co-founders are Priya, the CTO, and Marcus, the CEO.</p>
+      <p>The company offers equity, cold brew, and no health insurance. So the three of you are about to
+      build your own plan, and as CFO you are the one who has to make the numbers work.</p>
+      <p>One fact shapes everything that follows:</p>
+      <div class="callout"><b>Every year, exactly one of the three of you gets sick.</b> Nobody knows in advance who it will be.
+      Each founder has the same one-in-three chance.</div>
+      <p class="small">About 10 minutes. There are four short acts. Nothing is recorded or sent anywhere.</p>`,
+    choices: [{ label: "Start year 1", onPick: startActOne }]
+  });
+}
+
+/* ============================================================
+   Act 1: the $10,000 hospital bill, uninsured and then pooled
+   ============================================================ */
+
+function startActOne() {
+  state.progress_index = 0;
+  state.show_savings = true;
+  showActOneScreen(`
+    <p>Each of you starts with <b>${formatDollars(STARTING_SAVINGS)}</b> in savings and manages to put away
+    <b>${formatDollars(SAVED_FROM_SALARY_EACH_YEAR)}</b> a year.</p>
+    <p>Whoever gets sick lands in the hospital and comes home with a <b>${formatDollars(HOSPITAL_BILL)}</b> bill.
+    For now, each founder is on their own.</p>`);
+}
+
+function yearsPlayedInActOne() {
+  return state.savings_history.length - 1;
+}
+
+function showActOneScreen(messageHtml) {
+  const yearsPlayed = yearsPlayedInActOne();
+  const totalYears = UNINSURED_YEARS + POOLED_YEARS;
+  const pooledNext = yearsPlayed >= UNINSURED_YEARS;
+
+  let choices;
+  if (yearsPlayed === UNINSURED_YEARS && state.act1_premium_guess === null) {
+    choices = [{ label: "Hear Priya's idea", onPick: showPoolProposal }];
+  } else if (yearsPlayed === totalYears) {
+    choices = [{ label: "Continue", onPick: showActOneQuestion }];
+  } else {
+    choices = [{ label: `Spin for year ${yearsPlayed + 1}`, onPick: spinActOneYear }];
+  }
+
+  showScene({
+    kicker: pooledNext && state.act1_premium_guess !== null ? "Act 1 · Pooled" : "Act 1 · On your own",
+    title: yearsPlayed === 0 ? "One of you is going to the hospital" : `After year ${yearsPlayed}`,
+    body: messageHtml + savingsChartHtml(),
+    choices
+  });
+}
+
+function spinActOneYear() {
+  const sickIndex = randomInteger(FOUNDERS.length);
+  spinToFounder(sickIndex, () => {
+    const pooled = yearsPlayedInActOne() >= UNINSURED_YEARS;
+    const previousSavings = state.savings_history[state.savings_history.length - 1];
+    const newSavings = previousSavings.map((savings, index) => {
+      const medicalSpending = pooled ? POOL_PREMIUM : (index === sickIndex ? HOSPITAL_BILL : 0);
+      return savings + SAVED_FROM_SALARY_EACH_YEAR - medicalSpending;
+    });
+    state.savings_history.push(newSavings);
+    showActOneScreen(actOneYearMessage(sickIndex, pooled, newSavings));
+  });
+}
+
+function actOneYearMessage(sickIndex, pooled, newSavings) {
+  const story = HOSPITAL_STORIES[randomInteger(HOSPITAL_STORIES.length)];
+  const who = sickIndex === YOU ? "You were" : `${FOUNDERS[sickIndex].name} was`;
+  const whose = sickIndex === YOU ? "Your" : `${FOUNDERS[sickIndex].name}'s`;
+  let message = `<p><b>${who} hospitalized</b> for ${story}. The bill: ${formatDollars(HOSPITAL_BILL)}.</p>`;
+
+  if (pooled) {
+    message += `<p>The pool paid all of it. Each founder paid the ${formatDollars(POOL_PREMIUM, true)} premium, so
+      everyone's savings rose by ${formatDollars(SAVED_FROM_SALARY_EACH_YEAR - POOL_PREMIUM, true)}, the sick founder included.</p>`;
+  } else if (newSavings[sickIndex] < 0) {
+    message += `<p class="bad">${whose} savings are gone, and the rest of the bill went on a credit card:
+      ${formatDollars(Math.abs(newSavings[sickIndex]), true)} in debt.</p>`;
+  } else {
+    message += `<p>${whose} savings took the hit. The other two founders each banked their ${formatDollars(SAVED_FROM_SALARY_EACH_YEAR)} and tried not to look relieved.</p>`;
+  }
+  return message;
+}
+
+function showPoolProposal() {
+  clearSpotlight();
+  showScene({
+    kicker: "Act 1 · Priya's idea",
+    title: "What if we split the bill before we know whose it is?",
+    body: `
+      ${speech(1, "Every year one of us eats a $10,000 bill. We just don't know who. So each of us pays a fixed premium into a pool every January, and the pool pays the hospital. No profit, no overhead, just the three of us.")}
+      ${speech(2, "Love it. Disrupting insurance. What's the premium?")}
+      <p>They both look at you. <b>What premium should each founder pay per year so that the pool exactly breaks even?</b></p>`,
+    twoUp: true,
+    choices: [1000, 10000 / 3, 5000, 10000].map(premium => ({
+      label: formatDollars(premium, true),
+      detail: "per founder, per year",
+      kind: "option",
+      onPick: () => showPoolPremiumFeedback(premium)
+    }))
+  });
+}
+
+function showPoolPremiumFeedback(premiumGuess) {
+  state.act1_premium_guess = premiumGuess;
+  const collected = premiumGuess * FOUNDERS.length;
+  let feedback;
+  if (Math.abs(premiumGuess - POOL_PREMIUM) < 1) {
+    feedback = `<p><span class="good">Exactly right.</span> The pool owes one ${formatDollars(HOSPITAL_BILL)} bill a year and has
+      three members, so each pays ${formatDollars(HOSPITAL_BILL)} &divide; 3 = ${formatDollars(POOL_PREMIUM, true)}.</p>`;
+  } else if (premiumGuess < POOL_PREMIUM) {
+    feedback = `<p><span class="bad">The pool would be broke by February.</span> It would collect ${formatDollars(collected, true)}
+      and owe ${formatDollars(HOSPITAL_BILL)}. Priya quietly fixes your spreadsheet: ${formatDollars(HOSPITAL_BILL)} &divide; 3 =
+      ${formatDollars(POOL_PREMIUM, true)} each.</p>`;
+  } else {
+    feedback = `<p><span class="bad">Too much.</span> The pool would collect ${formatDollars(collected, true)} to pay a
+      ${formatDollars(HOSPITAL_BILL)} bill, and Marcus would want to spend the rest on a ping-pong table. Priya fixes
+      your spreadsheet: ${formatDollars(HOSPITAL_BILL)} &divide; 3 = ${formatDollars(POOL_PREMIUM, true)} each.</p>`;
+  }
+  showScene({
+    kicker: "Act 1 · Pooled",
+    title: `The premium is ${formatDollars(POOL_PREMIUM, true)} a year`,
+    body: feedback + `<p>The pool starts now. Watch what happens to everyone's savings over the next ${POOLED_YEARS} years.</p>` + savingsChartHtml(),
+    choices: [{ label: `Spin for year ${UNINSURED_YEARS + 1}`, onPick: spinActOneYear }]
+  });
+}
+
+function showActOneQuestion() {
+  clearSpotlight();
+  askQuestion({
+    kicker: "Act 1 · Check your thinking",
+    title: "What did the pool actually buy you?",
+    body: savingsChartHtml() + `<p>Compare the two halves of the chart. Over many years, how does the pool change what you
+      personally spend on hospital bills?</p>`,
+    options: [
+      { label: "It lowers my spending. Insurance makes hospital care cheaper.",
+        feedback: `The hospital still charges ${formatDollars(HOSPITAL_BILL)} a year, and the three of you still pay all of it.` },
+      { label: "It doesn't change my average spending. It changes how predictable my spending is.",
+        correct: true,
+        feedback: `Without the pool you pay ${formatDollars(HOSPITAL_BILL)} in one year out of three, which averages
+          ${formatDollars(POOL_PREMIUM, true)} a year. With the pool you pay ${formatDollars(POOL_PREMIUM, true)} every year.
+          The average is identical. What you bought is the end of the terrible year.` },
+      { label: "It raises my spending, because now I pay even in years when I'm healthy.",
+        feedback: `You do pay in healthy years, but you no longer pay ${formatDollars(HOSPITAL_BILL)} in the sick one. Work out the average of each.` }
+    ],
+    onCorrect: showActOneWrap
+  });
+}
+
+function showActOneWrap() {
+  showScene({
+    kicker: "Act 1 · What you found",
+    title: "A small, certain payment replaced a rare disaster",
+    body: `
+      <p>That trade is the whole point of insurance. Nobody got richer on average, and nobody could be wiped out any more.</p>
+      <p>Notice one more thing: it worked without a hitch. The sick founder had no decision to make. They went to the hospital,
+      the bill was ${formatDollars(HOSPITAL_BILL)}, and the pool paid it.</p>
+      ${speech(2, "This is going so well. Let's cover more stuff.")}`,
+    choices: [{ label: "On to Act 2", onPick: startActTwo }]
+  });
+}
+
+// Line chart of the three founders' savings. Lines differ by color and by dash pattern.
+function savingsChartHtml() {
+  const history = state.savings_history;
+  const totalYears = UNINSURED_YEARS + POOLED_YEARS;
+  const width = 640, height = 300;
+  const margin = { top: 14, right: 70, bottom: 40, left: 62 };
+
+  const allValues = history.flat();
+  const tickStep = 5000;
+  const yMin = Math.floor(Math.min(0, ...allValues) / tickStep) * tickStep;
+  const yMax = Math.ceil(Math.max(10000, ...allValues) / tickStep) * tickStep;
+
+  const xPosition = year => margin.left + (year / totalYears) * (width - margin.left - margin.right);
+  const yPosition = value => margin.top + (1 - (value - yMin) / (yMax - yMin)) * (height - margin.top - margin.bottom);
+
+  let gridLines = "";
+  for (let value = yMin; value <= yMax; value += tickStep) {
+    const zeroLine = value === 0;
+    gridLines += `<line x1="${margin.left}" x2="${width - margin.right}" y1="${yPosition(value)}" y2="${yPosition(value)}"
+        stroke="${zeroLine ? "#1c2330" : "#e3dfd6"}" stroke-width="${zeroLine ? 1.2 : 1}"/>
+      <text x="${margin.left - 8}" y="${yPosition(value) + 4}" text-anchor="end" font-size="12" fill="#5b6573">${formatDollars(value, true)}</text>`;
+  }
+
+  let yearLabels = "";
+  for (let year = 0; year <= totalYears; year += 1) {
+    yearLabels += `<text x="${xPosition(year)}" y="${height - margin.bottom + 16}" text-anchor="middle" font-size="12" fill="#5b6573">${year === 0 ? "Start" : year}</text>`;
+  }
+
+  let poolMarker = "";
+  if (state.act1_premium_guess !== null) {
+    poolMarker = `<line x1="${xPosition(UNINSURED_YEARS)}" x2="${xPosition(UNINSURED_YEARS)}" y1="${margin.top}" y2="${height - margin.bottom}"
+        stroke="#1c2330" stroke-dasharray="3 3"/>
+      <text x="${xPosition(UNINSURED_YEARS) + 6}" y="${margin.top + 10}" font-size="12" fill="#1c2330">Pool starts</text>`;
+  }
+
+  const seriesLines = FOUNDERS.map((founder, index) => {
+    const points = history.map((savings, year) => `${xPosition(year)},${yPosition(savings[index])}`).join(" ");
+    const dots = history.map((savings, year) =>
+      `<circle cx="${xPosition(year)}" cy="${yPosition(savings[index])}" r="${index === YOU ? 3.5 : 2.5}" fill="${founder.color}"/>`).join("");
+    return `<polyline points="${points}" fill="none" stroke="${founder.color}" stroke-width="${index === YOU ? 3.5 : 2.5}"
+      stroke-dasharray="${founder.dash}" stroke-linejoin="round"/>${dots}`;
+  }).join("");
+
+  // Name each line at its right-hand end, nudging labels apart so they never overlap.
+  const lastYear = history.length - 1;
+  const endLabels = FOUNDERS
+    .map((founder, index) => ({ founder, y: yPosition(history[lastYear][index]) }))
+    .sort((first, second) => first.y - second.y);
+  for (let position = 1; position < endLabels.length; position += 1) {
+    endLabels[position].y = Math.max(endLabels[position].y, endLabels[position - 1].y + 15);
+  }
+  const endLabelText = endLabels.map(label =>
+    `<text x="${xPosition(lastYear) + 9}" y="${label.y + 4}" font-size="13" font-weight="600" fill="${label.founder.color}">${label.founder.name}</text>`).join("");
+
+  return `<p class="chart-subtitle">Savings at the end of each year</p>
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Line chart of each founder's savings by year" style="width:100%;height:auto">
+      ${gridLines}${yearLabels}${poolMarker}${seriesLines}${endLabelText}
+      <text x="${(margin.left + width - margin.right) / 2}" y="${height - 4}" text-anchor="middle" font-size="12" fill="#5b6573">Year</text>
+    </svg>`;
+}
+
+/* ============================================================
+   Acts 2 and 3: the two medications, uninsured and then free
+   ============================================================ */
+
+function startActTwo() {
+  state.progress_index = 1;
+  state.show_savings = false;
+  clearSpotlight();
+  showScene({
+    kicker: "Act 2 · The pharmacy",
+    title: "A smaller problem arrives: the Crud",
+    body: `
+      <p>Set the hospital aside. A nasty seasonal bug called the Crud is going around, and the same rule holds:
+      <b>each year, exactly one of you catches it.</b> It needs medication, and there are two options.</p>
+      ${medicationTableHtml()}
+      <p>"Worth to you" is the most you would be willing to pay for that treatment when you are sick. The headache is
+      already counted: it is why A is worth less than B.</p>
+      <p>The medications are <b>not covered</b>. Whoever is sick pays the pharmacy out of pocket.</p>`,
+    choices: [{ label: "Spin for year 1", onPick: () => spinMedicationYear(2) }]
+  });
+}
+
+function medicationTableHtml() {
+  const rows = Object.values(MEDICATIONS).map(medication => `
+    <tr><td><b>${medication.name}</b></td><td>${medication.side_effect}</td>
+    <td>${formatDollars(medication.price)}</td><td>${formatDollars(medication.worth_to_patient)}</td></tr>`).join("");
+  return `<table>
+    <thead><tr><th>Medication</th><th style="text-align:left">Side effects</th><th>Pharmacy price</th><th>Worth to you</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function medicationRecords(actNumber) {
+  return actNumber === 2 ? state.act2_records : state.act3_records;
+}
+
+// You are always the sick one in year 1, so that every student faces the choice.
+// In Act 3, year 2 always goes to a co-founder, so that every student sees what they do.
+function chooseSickFounder(actNumber, yearNumber) {
+  if (yearNumber === 1) return YOU;
+  if (actNumber === 3 && yearNumber === 2) return 1 + randomInteger(2);
+  return randomInteger(FOUNDERS.length);
+}
+
+function spinMedicationYear(actNumber) {
+  const yearNumber = medicationRecords(actNumber).length + 1;
+  const sickIndex = chooseSickFounder(actNumber, yearNumber);
+  spinToFounder(sickIndex, () => {
+    if (sickIndex === YOU) {
+      showPharmacyCounter(actNumber);
+    } else {
+      const insured = actNumber === 3;
+      recordMedication(actNumber, sickIndex, insured ? "B" : "A");
+    }
+  });
+}
+
+function showPharmacyCounter(actNumber) {
+  const insured = actNumber === 3;
+  const yearNumber = medicationRecords(actNumber).length + 1;
+
+  const choices = Object.entries(MEDICATIONS).map(([letter, medication]) => ({
+    kind: "pill-card",
+    label: `<span class="pill-name">${medication.name}</span>
+      <dl>
+        <dt>Side effects</dt><dd>${medication.side_effect}</dd>
+        <dt>Worth to you</dt><dd>${formatDollars(medication.worth_to_patient)}</dd>
+        <dt>Pharmacy price</dt><dd>${formatDollars(medication.price)}</dd>
+        <div class="you-pay" style="display:contents"><dt>You pay today</dt><dd>${formatDollars(insured ? 0 : medication.price)}</dd></div>
+      </dl>`,
+    onPick: () => recordMedication(actNumber, YOU, letter)
+  }));
+
+  showScene({
+    kicker: `Act ${actNumber} · Year ${yearNumber}`,
+    title: "You have the Crud. Which medication do you take?",
+    body: insured
+      ? `<p>You have already paid this year's ${formatDollars(state.act3_premium)} premium. The plan now covers medications in full,
+         so the pharmacist rings up either one at <b>$0</b>.</p>`
+      : `<p>You are at the pharmacy counter, feeling terrible, wallet out.</p>`,
+    twoUp: true,
+    choices
+  });
+}
+
+function recordMedication(actNumber, sickIndex, medicationLetter) {
+  const records = medicationRecords(actNumber);
+  records.push({ sick_index: sickIndex, medication: medicationLetter });
+
+  const yearNumber = records.length;
+  const lastYear = yearNumber === MEDICATION_YEARS;
+  const nextStep = actNumber === 2 ? showActTwoWrap : showFundStatement;
+
+  showScene({
+    kicker: `Act ${actNumber} · Year ${yearNumber}`,
+    title: sickIndex === YOU ? `You took ${MEDICATIONS[medicationLetter].name}` : `${FOUNDERS[sickIndex].name} caught the Crud`,
+    body: medicationOutcomeHtml(actNumber, sickIndex, medicationLetter) + medicationLogHtml(actNumber),
+    choices: [lastYear
+      ? { label: actNumber === 2 ? "Continue" : "Open the fund's books", onPick: nextStep }
+      : { label: `Spin for year ${yearNumber + 1}`, onPick: () => spinMedicationYear(actNumber) }]
+  });
+}
+
+function medicationOutcomeHtml(actNumber, sickIndex, medicationLetter) {
+  const insured = actNumber === 3;
+  const medication = MEDICATIONS[medicationLetter];
+
+  if (sickIndex !== YOU) {
+    if (insured) {
+      const line = sickIndex === 1
+        ? "It's free either way. Why would I choose the headache?"
+        : "Obviously B. I have a board meeting. Also, it's free.";
+      return speech(sickIndex, line) + `<p>The plan paid the pharmacy ${formatDollars(medication.price)}.</p>`;
+    }
+    const line = sickIndex === 1
+      ? "Fifty extra dollars to skip a mild headache? I'll take the headache."
+      : "B sounds premium. But it's a hundred bucks of my own money, so, A.";
+    return speech(sickIndex, line) + `<p>${FOUNDERS[sickIndex].name} paid the pharmacy ${formatDollars(medication.price)} out of pocket.</p>`;
+  }
+
+  if (!insured) {
+    const net = medication.worth_to_patient - medication.price;
+    const verdict = net >= 0
+      ? `<span class="good">You came out ${formatDollars(net)} ahead.</span>`
+      : `<span class="bad">You came out ${formatDollars(Math.abs(net))} behind.</span> You paid more than the relief was worth to you. Your money, your call.`;
+    return `<p>You paid ${formatDollars(medication.price)} for relief worth ${formatDollars(medication.worth_to_patient)} to you. ${verdict}</p>`;
+  }
+
+  if (medicationLetter === "B") {
+    return `<p>You paid $0 at the counter for relief worth ${formatDollars(medication.worth_to_patient)}, with no headache.
+      Hard to argue with. The plan paid the pharmacy ${formatDollars(medication.price)}.</p>`;
+  }
+  return `<p>You paid $0 at the counter and took the headache anyway, giving up ${formatDollars(EXTRA_WORTH_OF_B)} of relief
+    that would have cost you nothing extra today. The plan paid the pharmacy ${formatDollars(medication.price)}.</p>
+    ${speech(1, "You chose the headache? On purpose?")}`;
+}
+
+function medicationLogHtml(actNumber) {
+  const insured = actNumber === 3;
+  const rows = medicationRecords(actNumber).map((record, index) => `
+    <tr><td>Year ${index + 1}</td><td style="text-align:left">${FOUNDERS[record.sick_index].name}</td>
+    <td>${MEDICATIONS[record.medication].name}</td><td>${formatDollars(MEDICATIONS[record.medication].price)}</td>
+    <td>${insured ? "The plan" : "The patient"}</td></tr>`).join("");
+  return `<table>
+    <thead><tr><th>Year</th><th style="text-align:left">Who was sick</th><th>Took</th><th>Pharmacy bill</th><th>Paid by</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function showActTwoWrap() {
+  clearSpotlight();
+  const yourChoices = state.act2_records.filter(record => record.sick_index === YOU).map(record => record.medication);
+  const youChoseB = yourChoices.includes("B");
+  showScene({
+    kicker: "Act 2 · What you found",
+    title: "When it's their own money, people buy Medication A",
+    body: `
+      <p>Medication B is better. Everyone agrees it is worth ${formatDollars(EXTRA_WORTH_OF_B)} more. But it costs
+      ${formatDollars(EXTRA_COST_OF_B)} more, and nobody thinks skipping a mild headache is worth that.</p>
+      ${youChoseB ? `<p>(You splurged on B at least once and came out behind. Your co-founders stuck with A.)</p>` : ""}
+      ${speech(2, "The hospital pool was a hit. Let's do the same for prescriptions. All meds free. People love free.")}
+      ${speech(1, "Fine by me. One more premium, no more pharmacy bills.")}`,
+    choices: [{ label: "On to Act 3", onPick: startActThree }]
+  });
+}
+
+function startActThree() {
+  state.progress_index = 2;
+  clearSpotlight();
+  showScene({
+    kicker: "Act 3 · Free medications",
+    title: "The vote passes, 3 to 0. Set the premium.",
+    body: `
+      <p>New rule: <b>the plan pays the full pharmacy price of any medication.</b> The patient pays nothing at the counter.
+      Same setup as the hospital pool: no profit, no overhead, premiums collected each January.</p>
+      ${medicationTableHtml()}
+      <p>One of you will catch the Crud each year, as always. As treasurer, <b>what annual premium per founder
+      will make this plan break even?</b></p>`,
+    twoUp: true,
+    choices: [50 / 3, 25, 100 / 3, 50].map(premium => ({
+      label: formatDollars(premium),
+      detail: "per founder, per year",
+      kind: "option",
+      onPick: () => {
+        state.act3_premium = premium;
+        showScene({
+          kicker: "Act 3 · Free medications",
+          title: `Premium set at ${formatDollars(premium)}`,
+          body: `<p>Each founder pays ${formatDollars(premium)} every January, so the fund collects ${formatDollars(premium * 3)} a year.</p>
+            ${speech(2, "Ship it.")}`,
+          choices: [{ label: "Spin for year 1", onPick: () => spinMedicationYear(3) }]
+        });
+      }
+    }))
+  });
+}
+
+function showFundStatement() {
+  clearSpotlight();
+  const premium = state.act3_premium;
+  const collected = premium * FOUNDERS.length * MEDICATION_YEARS;
+  const paidOut = state.act3_records.reduce((total, record) => total + MEDICATIONS[record.medication].price, 0);
+  const balance = Math.round((collected - paidOut) * 100) / 100;
+  const timesBWasChosen = state.act3_records.filter(record => record.medication === "B").length;
+  const breakEvenPremium = MEDICATIONS.B.price / FOUNDERS.length;
+
+  let verdict;
+  if (balance < 0) {
+    verdict = `<p class="bad">The fund is ${formatDollars(Math.abs(balance))} short.</p>
+      ${speech(2, "How? One of us gets sick a year. Same as before. We did the math.")}`;
+  } else if (balance === 0) {
+    verdict = `<p class="good">The fund balanced to the penny.</p>
+      ${speech(1, "You priced it as if everyone would take B. How did you know?")}`;
+  } else {
+    verdict = `<p>The fund has ${formatDollars(balance)} left over.</p>`;
+  }
+
+  showScene({
+    kicker: "Act 3 · The fund's books",
+    title: "Three years of free medications",
+    body: `
+      ${medicationLogHtml(3)}
+      <table>
+        <thead><tr><th>Three-year totals</th><th>Amount</th></tr></thead>
+        <tbody>
+          <tr><td>Premiums collected (3 founders &times; 3 years &times; ${formatDollars(premium)})</td><td>${formatDollars(collected)}</td></tr>
+          <tr><td>Paid to the pharmacy</td><td>${formatDollars(paidOut)}</td></tr>
+          <tr><td><b>Balance</b></td><td><b>${formatDollars(balance)}</b></td></tr>
+        </tbody>
+      </table>
+      ${verdict}
+      <p>In Act 2, with their own money on the line, your co-founders bought Medication A every time. In Act 3,
+      Medication B was chosen in <b>${timesBWasChosen} of ${MEDICATION_YEARS}</b> illnesses.</p>
+      ${speech(1, `If we keep taking B, the plan pays ${formatDollars(MEDICATIONS.B.price)} a year. Break-even is ${formatDollars(MEDICATIONS.B.price)} divided by three: ${formatDollars(breakEvenPremium)} each. That's the premium from now on.`)}`,
+    choices: [{ label: "Compare the two worlds", onPick: showLedgerQuestion }]
+  });
+}
+
+function showLedgerQuestion() {
+  const netUninsured = MEDICATIONS.A.worth_to_patient - MEDICATIONS.A.price;   // +$10
+  const netInsured = MEDICATIONS.B.worth_to_patient - MEDICATIONS.B.price;     // -$25
+  askQuestion({
+    kicker: "Act 3 · Check your thinking",
+    title: "Were the free medications a good deal?",
+    body: `
+      <p>Take a typical three years, in which you catch the Crud once.</p>
+      <table>
+        <thead><tr><th>Over three years</th><th>Treatment is worth</th><th>You pay</th><th>You come out</th></tr></thead>
+        <tbody>
+          <tr><td>Act 2: no coverage, you buy A</td><td>${formatDollars(MEDICATIONS.A.worth_to_patient)}</td>
+              <td>${formatDollars(MEDICATIONS.A.price)} at the pharmacy</td><td>${formatSigned(netUninsured)}</td></tr>
+          <tr><td>Act 3: free meds, you take B</td><td>${formatDollars(MEDICATIONS.B.worth_to_patient)}</td>
+              <td>${formatDollars(MEDICATIONS.B.price)} in premiums</td><td>${formatSigned(netInsured)}</td></tr>
+        </tbody>
+      </table>
+      <p>Every founder went from ${formatDollars(netUninsured)} ahead to ${formatDollars(Math.abs(netInsured))} behind.
+      Nobody got sick more often, and the plan takes no profit. <b>So what went wrong?</b></p>`,
+    options: [
+      { label: "The plan has administrative costs that eat up the premiums.",
+        feedback: "This plan has no overhead at all. Every premium dollar went to the pharmacy." },
+      { label: "With coverage, the founders caught the Crud more often.",
+        feedback: "Still exactly one illness a year. The amount of sickness did not change." },
+      { label: `At a price of $0, each of us takes B, which costs ${formatDollars(EXTRA_COST_OF_B)} more than A but is worth only ${formatDollars(EXTRA_WORTH_OF_B)} more.`,
+        correct: true,
+        feedback: "The illness is the same. What changed is what the patient chooses once sick, because the patient no longer sees the price." },
+      { label: "The premium was set at the wrong level.",
+        feedback: "The premium only passes the pharmacy bill back to the three of you. Any break-even premium leaves you just as far behind, so look at what made the bill bigger." }
+    ],
+    onCorrect: showReveal
+  });
+}
+
+function showReveal() {
+  const waste = EXTRA_COST_OF_B - EXTRA_WORTH_OF_B;
+  const youTookAWhileInsured = state.act3_records.some(record => record.sick_index === YOU && record.medication === "A");
+  showScene({
+    kicker: "Act 3 · What you found",
+    title: "You just discovered moral hazard",
+    body: `
+      <p>Each time a founder switches from A to B, here is what happens:</p>
+      <div class="bar-row"><div class="bar-label">Extra cost to the group: <b>${formatDollars(EXTRA_COST_OF_B)}</b></div>
+        <div class="bar cost" style="width:100%"></div></div>
+      <div class="bar-row"><div class="bar-label">Extra value to the patient: <b>${formatDollars(EXTRA_WORTH_OF_B)}</b></div>
+        <div class="bar value" style="width:${100 * EXTRA_WORTH_OF_B / EXTRA_COST_OF_B}%"></div></div>
+      <p>The difference, <b>${formatDollars(waste)} per illness</b>, is simply lost. It is exactly the gap between coming out
+      $10 ahead and $25 behind.</p>
+      <div class="callout blue"><b>Ex-post moral hazard.</b> Insurance lowers the price the patient faces at the moment of care.
+      Once sick, the patient uses more care, or more expensive care, than they would choose if they paid the full cost:
+      care that is worth less to them than it costs to provide. "Ex-post" means after the illness has struck.
+      Coverage did not make anyone sicker. It changed what they bought once they were.</div>
+      <p>Two things are worth noticing.</p>
+      <p><b>Nobody cheated.</b> Taking B at a price of $0 is the sensible choice. The problem is the price, not the people.</p>
+      <p><b>Free was never free.</b> The three of you are the only source of money in this plan. You paid for Medication B
+      in full, through your premiums.</p>
+      ${youTookAWhileInsured ? `<p>You took A even when B was free. That saved the group ${formatDollars(EXTRA_COST_OF_B)}, of which
+        your own share was ${formatDollars(EXTRA_COST_OF_B / 3)}, and your co-founders took B anyway. A plan that depends on
+        every member volunteering for the headache is not a stable plan.</p>` : ""}
+      ${speech(2, "So we cancel the drug plan?")}
+      ${speech(1, "Or we redesign it. Over to you, CFO.")}`,
+    choices: [{ label: "On to Act 4", onPick: startActFour }]
+  });
+}
+
+/* ============================================================
+   Act 4: redesign the plan with a copayment
+   ============================================================ */
+
+// What members do, and what it costs, for a given copay on Medication B (A stays free).
+function planOutcome(copayOnB) {
+  const membersChooseB = MEDICATIONS.B.worth_to_patient - copayOnB >= MEDICATIONS.A.worth_to_patient;
+  const medication = membersChooseB ? MEDICATIONS.B : MEDICATIONS.A;
+  const copayPaid = membersChooseB ? copayOnB : 0;
+  const planPaysPerIllness = medication.price - copayPaid;
+  return {
+    medication_name: medication.name,
+    premium_per_year: planPaysPerIllness / FOUNDERS.length,
+    // Over a typical three years: one illness, one copay, three premiums.
+    net_over_three_years: medication.worth_to_patient - copayPaid - planPaysPerIllness
+  };
+}
+
+function startActFour() {
+  state.progress_index = 3;
+  showScene({
+    kicker: "Act 4 · The redesign",
+    title: "Put a price back on the counter",
+    body: `
+      <p>Keep the plan, but add a <b>copayment</b>: an amount the patient pays at the pharmacy for Medication B.
+      Medication A stays free. Your co-founders will each take whichever medication leaves them better off.</p>
+      <p><b>Find the smallest copay that gets the plan back to where each founder comes out ahead.</b></p>
+      <div class="designer">
+        <label for="copay_slider">Copay on Medication B: <span id="copay_readout"></span></label>
+        <input type="range" id="copay_slider" min="0" max="50" step="1" value="0">
+        <div class="tiles">
+          <div class="tile"><div class="tile-label">Sick members take</div><div class="tile-value" id="tile_choice"></div></div>
+          <div class="tile"><div class="tile-label">Premium per year</div><div class="tile-value" id="tile_premium"></div></div>
+          <div class="tile"><div class="tile-label">You come out, per 3 years</div><div class="tile-value" id="tile_net"></div></div>
+        </div>
+        <div id="designer_feedback"></div>
+      </div>`,
+    choices: [{ label: "Lock in this plan", onPick: lockInCopay }],
+    afterRender: () => {
+      document.getElementById("copay_slider").addEventListener("input", updateDesignerTiles);
+      updateDesignerTiles();
+    }
+  });
+}
+
+function updateDesignerTiles() {
+  const copay = Number(document.getElementById("copay_slider").value);
+  const outcome = planOutcome(copay);
+  document.getElementById("copay_readout").textContent = formatDollars(copay);
+  document.getElementById("tile_choice").textContent = outcome.medication_name;
+  document.getElementById("tile_premium").textContent = formatDollars(outcome.premium_per_year);
+  document.getElementById("tile_net").textContent = formatSigned(outcome.net_over_three_years);
+  document.getElementById("tile_net").className = "tile-value " + (outcome.net_over_three_years >= 0 ? "good" : "bad");
+  document.getElementById("designer_feedback").innerHTML = "";
+}
+
+function lockInCopay() {
+  const copay = Number(document.getElementById("copay_slider").value);
+  const outcome = planOutcome(copay);
+  if (outcome.net_over_three_years < 0) {
+    document.getElementById("designer_feedback").innerHTML = `<div class="callout"><span class="bad">Not yet.</span>
+      At a ${formatDollars(copay)} copay, B still beats A for the patient (${formatDollars(MEDICATIONS.B.worth_to_patient)} minus
+      ${formatDollars(copay)} is at least ${formatDollars(MEDICATIONS.A.worth_to_patient)}), so everyone keeps taking B. A small copay only moves
+      money from the premium to the counter. Keep going.</div>`;
+    return;
+  }
+  state.act4_copay = copay;
+  showActFourWrap();
+}
+
+function showActFourWrap() {
+  const copay = state.act4_copay;
+  const smallestThatWorks = EXTRA_WORTH_OF_B + 1;
+  const precision = copay === smallestThatWorks
+    ? `<span class="good">That is the smallest copay that works.</span>`
+    : `It works, and so would anything above ${formatDollars(EXTRA_WORTH_OF_B)}. The smallest whole-dollar copay that works is ${formatDollars(smallestThatWorks)}.`;
+  showScene({
+    kicker: "Act 4 · What you found",
+    title: `A ${formatDollars(copay)} copay fixed it`,
+    body: `
+      <p>${precision}</p>
+      <p>The threshold is ${formatDollars(EXTRA_WORTH_OF_B)} because that is what B's extra relief is worth. Once skipping the headache
+      costs the patient more than that, they go back to A, the premium falls to ${formatDollars(MEDICATIONS.A.price / 3)}, and
+      each founder is back to coming out ahead.</p>
+      <p>Here is the odd part: <b>nobody ever pays your copay.</b> It does its work by changing the choice, not by raising money.</p>
+      <div class="callout"><b>The catch.</b> This fix was painless because the cheaper medication was good enough. Now think
+      back to the ${formatDollars(HOSPITAL_BILL)} hospital bill. A copay large enough to change behavior there would hand back
+      some of the very risk the pool in Act 1 was built to remove. More protection means weaker incentives, and stronger
+      incentives mean less protection. Designing health insurance is mostly the art of managing that trade-off.</div>`,
+    choices: [{ label: "See the debrief", onPick: showDebrief }]
+  });
+}
+
+/* ============================================================
+   Debrief
+   ============================================================ */
+
+function showDebrief() {
+  state.progress_index = 4;
+  const firstMedicationUninsured = state.act2_records[0].medication;
+  const firstMedicationInsured = state.act3_records[0].medication;
+  showScene({
+    kicker: "Debrief",
+    title: "What you did, and what it means",
+    body: `
+      <table class="debrief">
+        <thead><tr><th>Act</th><th style="text-align:left">Your decision</th></tr></thead>
+        <tbody>
+          <tr><td>1 · The pool</td><td style="text-align:left">You guessed a hospital premium of ${formatDollars(state.act1_premium_guess, true)}. Break-even was ${formatDollars(POOL_PREMIUM, true)}.</td></tr>
+          <tr><td>2 · The pharmacy</td><td style="text-align:left">Paying your own way, you bought ${MEDICATIONS[firstMedicationUninsured].name}.</td></tr>
+          <tr><td>3 · Free meds</td><td style="text-align:left">You set a premium of ${formatDollars(state.act3_premium)}, and with a $0 price you took ${MEDICATIONS[firstMedicationInsured].name}. Break-even turned out to be ${formatDollars(MEDICATIONS.B.price / 3)}.</td></tr>
+          <tr><td>4 · The redesign</td><td style="text-align:left">You restored the plan with a ${formatDollars(state.act4_copay)} copay on Medication B.</td></tr>
+        </tbody>
+      </table>
+      <p><b>The two lessons, side by side.</b> Insurance is valuable because it turns a rare, ruinous bill into a small,
+      predictable payment (Act 1). Insurance is costly because it hides prices from patients at the moment they choose
+      their care, and they respond by using care that is worth less than it costs (Act 3). That second effect is
+      ex-post moral hazard.</p>
+      <p><b>Questions to bring to class</b></p>
+      <ol class="questions">
+        <li>Suppose Medication B were worth $120 to you instead of $75. Would free coverage still create waste? What does
+          that tell you about when extra spending by insured patients is a problem and when it is not?</li>
+        <li>Why was there no moral hazard in Act 1? What would have to be true about hospital care for the same problem to appear there?</li>
+        <li>Real insurers use copays, deductibles, tiered drug formularies, and prior authorization. Which of these resembles
+          what you did in Act 4, and who bears the cost of each?</li>
+        <li>The game told you exactly what each medication was worth to you. Real patients rarely know. How does that change the story?</li>
+      </ol>`,
+    choices: [{ label: "Play again", kind: "option", onPick: showIntroduction }]
+  });
+}
+
+showIntroduction();
+</script>
+</body>
+</html>
