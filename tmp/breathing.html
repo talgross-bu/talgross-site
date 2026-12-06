@@ -3,6 +3,9 @@
   1:2 Breathing coach. Enter a number of breaths; the screen fills with sage
   over a 4-second inhale and drains over an 8-second exhale, with voice cues.
   Single self-contained file: the two voice clips are embedded as base64.
+  Made to run alongside music from another app: the cues mix with the music
+  instead of pausing it, and the voice volume slider sets how far above the
+  music they sit.
 -->
 <html lang="en">
 <head>
@@ -103,6 +106,40 @@
   #start-button:hover { transform: scale(1.03); }
   #start-button:disabled { opacity: 0.35; cursor: default; transform: none; }
 
+  /* ---------- Voice volume (for use over music) ---------- */
+  .volume-control {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.7rem;
+    margin-top: 0.8rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+  }
+  .volume-row { display: flex; align-items: center; gap: 1rem; }
+  #volume-slider {
+    width: min(200px, 50vw);
+    height: 28px;
+    accent-color: var(--sage);
+    cursor: pointer;
+  }
+  #test-button {
+    font: 400 0.8rem var(--font);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--sage);
+    background: transparent;
+    border: 1px solid #4a5e50;
+    border-radius: 999px;
+    padding: 0.5rem 1.1rem;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  #test-button:hover { border-color: var(--sage); }
+  #test-button:active { background: rgba(169, 196, 166, 0.15); }
+
   /* ---------- Session screen ---------- */
   #session-screen { display: none; }
   #session-screen.active { display: block; }
@@ -191,6 +228,13 @@
   </div>
   <div id="duration-line"></div>
   <button id="start-button">Start</button>
+  <div class="volume-control">
+    <label for="volume-slider">Voice volume · <span id="volume-value">100%</span></label>
+    <div class="volume-row">
+      <input type="range" id="volume-slider" min="25" max="300" step="5" value="100">
+      <button id="test-button">Test</button>
+    </div>
+  </div>
 </main>
 
 <section id="session-screen">
@@ -214,6 +258,8 @@ const EXHALE_SECONDS = 8;
 const BREATH_SECONDS = INHALE_SECONDS + EXHALE_SECONDS;
 const SETTLE_SECONDS = 3;   // silent "3, 2, 1" before the first inhale
 const STORAGE_KEY = "breathe-1-2-reps";
+const VOLUME_STORAGE_KEY = "breathe-1-2-voice-volume";
+const DEFAULT_VOLUME_PERCENT = 100;   // slider runs from 25% to 300%
 const MIN_REPS = 1;
 const MAX_REPS = 200;
 
@@ -231,6 +277,9 @@ const plusButton = document.getElementById("plus-button");
 const durationLine = document.getElementById("duration-line");
 const startButton = document.getElementById("start-button");
 const stopButton = document.getElementById("stop-button");
+const volumeSlider = document.getElementById("volume-slider");
+const volumeValue = document.getElementById("volume-value");
+const testButton = document.getElementById("test-button");
 const fullLayer = document.getElementById("layer-full");
 const labels = [document.getElementById("label-empty"), document.getElementById("label-full")];
 // Two copies of the dot row (one per layer) so they flip color with the fill, like the label.
@@ -284,7 +333,7 @@ startButton.addEventListener("click", startSession);
 
 // Laptop shortcuts on the start screen: arrows adjust, Enter starts.
 document.addEventListener("keydown", (e) => {
-  if (sessionRunning || e.target.classList.contains("step-button")) return;
+  if (sessionRunning || e.target.closest(".step-button, .volume-control")) return;
   if (e.key === "ArrowUp" || e.key === "ArrowRight") setReps(reps + 1);
   if (e.key === "ArrowDown" || e.key === "ArrowLeft") setReps(reps - 1);
   if (e.key === "Enter" && e.target !== startButton) startSession();
@@ -299,6 +348,22 @@ setReps(Number.isInteger(savedReps) ? savedReps : 10);
    ============================================================ */
 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 const audioContext = new AudioContextClass();
+
+// Tell Safari this sound should mix with music from other apps, not pause it.
+if (navigator.audioSession) navigator.audioSession.type = "ambient";
+
+// Voice clips -> volume -> limiter -> speakers. The limiter keeps the voice
+// from distorting when the volume is boosted above 100%.
+const voiceGain = audioContext.createGain();
+const voiceLimiter = audioContext.createDynamicsCompressor();
+voiceLimiter.threshold.value = -3;
+voiceLimiter.knee.value = 0;
+voiceLimiter.ratio.value = 20;
+voiceLimiter.attack.value = 0.003;
+voiceLimiter.release.value = 0.25;
+voiceGain.connect(voiceLimiter);
+voiceLimiter.connect(audioContext.destination);
+
 let voiceIn = null;
 let voiceOut = null;
 let scheduledSources = [];
@@ -318,21 +383,36 @@ const clipsReady = Promise.all([decodeClip(VOICE_IN_BASE64), decodeClip(VOICE_OU
   .then(([a, b]) => { voiceIn = a; voiceOut = b; })
   .catch((err) => console.warn("Voice clips could not be decoded:", err));
 
-// Schedule every cue for the whole session up front on the audio clock, so
-// the voice stays on time even if the browser throttles the animation.
-function scheduleVoiceCues(reps, audioStartTime) {
+// Schedule every remaining cue up front on the audio clock, so the voice
+// stays on time even if the browser throttles the animation. elapsedSeconds
+// is how far into the session we are; cues already in the past are skipped.
+function scheduleVoiceCues(reps, elapsedSeconds) {
   if (!voiceIn || !voiceOut) return;
+  const audioNow = audioContext.currentTime;
   for (let i = 0; i < reps; i++) {
-    const inhaleAt = audioStartTime + SETTLE_SECONDS + i * BREATH_SECONDS;
-    playClipAt(voiceIn, inhaleAt);
-    playClipAt(voiceOut, inhaleAt + INHALE_SECONDS);
+    const inhaleIn = SETTLE_SECONDS + i * BREATH_SECONDS - elapsedSeconds;
+    const exhaleIn = inhaleIn + INHALE_SECONDS;
+    if (inhaleIn >= 0) playClipAt(voiceIn, audioNow + inhaleIn);
+    if (exhaleIn >= 0) playClipAt(voiceOut, audioNow + exhaleIn);
   }
 }
+
+// After the audio was paused (phone call, switching apps), the audio clock
+// has fallen behind the screen. Drop the old cues and line them up again.
+function rescheduleVoiceCues() {
+  if (!sessionRunning) return;
+  cancelVoiceCues();
+  scheduleVoiceCues(sessionReps, (performance.now() - sessionStartMs) / 1000);
+}
+
+audioContext.addEventListener("statechange", () => {
+  if (audioContext.state === "running") rescheduleVoiceCues();
+});
 
 function playClipAt(buffer, when) {
   const source = audioContext.createBufferSource();
   source.buffer = buffer;
-  source.connect(audioContext.destination);
+  source.connect(voiceGain);
   source.start(when);
   scheduledSources.push(source);
 }
@@ -341,6 +421,31 @@ function cancelVoiceCues() {
   scheduledSources.forEach((s) => { try { s.stop(); } catch (e) {} });
   scheduledSources = [];
 }
+
+/* ============================================================
+   Voice volume: set it by ear over the music, remembered
+   ============================================================ */
+function setVolume(percent) {
+  volumeSlider.value = percent;
+  volumeValue.textContent = `${volumeSlider.value}%`;
+  voiceGain.gain.value = Number(volumeSlider.value) / 100;
+}
+
+volumeSlider.addEventListener("input", () => {
+  setVolume(volumeSlider.value);
+  try { localStorage.setItem(VOLUME_STORAGE_KEY, volumeSlider.value); } catch (e) {}
+});
+
+// Play "Breathe In" once so the level can be judged against the music.
+testButton.addEventListener("click", async () => {
+  await audioContext.resume();
+  await clipsReady;
+  if (voiceIn) playClipAt(voiceIn, 0);
+});
+
+let savedVolume = NaN;
+try { savedVolume = parseInt(localStorage.getItem(VOLUME_STORAGE_KEY), 10); } catch (e) {}
+setVolume(Number.isInteger(savedVolume) ? savedVolume : DEFAULT_VOLUME_PERCENT);
 
 /* ============================================================
    Keep the screen awake during a session
@@ -358,9 +463,12 @@ function releaseWakeLock() {
   wakeLock = null;
 }
 
-// The browser drops the lock when the tab is hidden; take it back on return.
+// The browser drops the lock when the tab is hidden; take it back on return,
+// and restart the audio if the phone paused it.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && sessionRunning) requestWakeLock();
+  if (document.visibilityState !== "visible" || !sessionRunning) return;
+  requestWakeLock();
+  if (audioContext.state !== "running") audioContext.resume().catch(() => {});
 });
 
 /* ============================================================
@@ -394,7 +502,7 @@ async function startSession() {
   requestWakeLock();
 
   sessionStartMs = performance.now();
-  scheduleVoiceCues(reps, audioContext.currentTime);
+  scheduleVoiceCues(reps, 0);
   animationFrameId = requestAnimationFrame(tick);
 }
 
