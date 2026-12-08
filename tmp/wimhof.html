@@ -229,6 +229,14 @@
     text-transform: uppercase;
     opacity: 0.7;
   }
+  /* The recovery breath gets a large label, so it is not mistaken for the stopwatch. */
+  #session-screen.recovery .phase-caption {
+    font-weight: 300;
+    font-size: clamp(1.5rem, 5.5vw, 2.6rem);
+    letter-spacing: 0.04em;
+    text-transform: none;
+    opacity: 1;
+  }
   .phase-label.hidden { opacity: 0; }
 
   /* Breaths remaining: one dot per breath, wrapping after 15 per row.
@@ -734,7 +742,8 @@ function startPhase(newPhase, startMs) {
   phase = newPhase;
   phaseStartMs = startMs;
   sessionScreen.classList.toggle("retention", phase === "retention");
-  setCaption({ breathing: "", retention: "Exhale and hold", recovery: "Breathe in and hold" }[phase]);
+  sessionScreen.classList.toggle("recovery", phase === "recovery");
+  setCaption({ breathing: "", retention: "Exhale and hold", recovery: "Recovery Breath" }[phase]);
   if (phase !== "breathing") buildDots(0);
   scheduleCues();
 }
@@ -873,7 +882,7 @@ function endSession(finishedRound = false) {
   cancelAnimationFrame(animationFrameId);
   if (!finishedRound) cancelVoiceCues();
   releaseWakeLock();
-  sessionScreen.classList.remove("active", "retention");
+  sessionScreen.classList.remove("active", "retention", "recovery");
   labels.forEach((el) => { el.textContent = ""; });
   setCaption("");
   startScreen.style.display = "";
