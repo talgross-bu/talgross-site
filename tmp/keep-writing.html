@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep Writing</title>
+<!--
+  Keep Writing: a five-minute writing sprint. If you stop typing for more
+  than a few seconds, the screen turns red and then your text is erased.
+  When the time is up, the text is shown as plain text to copy.
+-->
+<style>
+  :root {
+    --ink: #1d1d1f;
+    --paper: #fbfaf7;
+    --muted: #6b6b70;
+    --accent: #2851C2;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+  }
+  .screen { display: none; flex: 1; flex-direction: column; }
+  .screen.active { display: flex; }
+
+  /* ---------- Start screen ---------- */
+  #start-screen { align-items: center; justify-content: center; gap: 1.5rem; padding: 2rem; text-align: center; }
+  #start-screen p { max-width: 32rem; color: var(--muted); line-height: 1.5; margin: 0; }
+  button {
+    font: inherit;
+    font-size: 1.15rem;
+    padding: 0.9rem 1.8rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: var(--accent);
+    color: white;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+
+  /* ---------- Writing screen ---------- */
+  #writing-screen { position: relative; }
+  #red-overlay {
+    position: fixed; inset: 0;
+    background: #d00000;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .top-bar {
+    position: relative; z-index: 2;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1rem 1.5rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  #clock { font-size: 1.4rem; color: var(--ink); }
+  #editor {
+    position: relative; z-index: 2;
+    flex: 1;
+    width: 100%; max-width: 46rem;
+    margin: 0 auto 2rem;
+    padding: 1rem 1.5rem;
+    border: none; outline: none; resize: none;
+    background: transparent;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.3rem;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+  #warning {
+    position: fixed; left: 0; right: 0; bottom: 1.5rem; z-index: 3;
+    text-align: center; font-weight: 600; color: white;
+    opacity: 0; pointer-events: none;
+  }
+
+  /* ---------- Done screen ---------- */
+  #done-screen { align-items: center; padding: 2rem 1.5rem; gap: 1rem; }
+  #done-screen h1 { margin: 0.5rem 0 0; font-size: 1.6rem; }
+  #done-summary { color: var(--muted); margin: 0; }
+  #final-text {
+    width: 100%; max-width: 46rem; flex: 1; min-height: 50vh;
+    padding: 1rem; border: 1px solid #ccc; border-radius: 0.5rem;
+    font-family: ui-monospace, Menlo, monospace; font-size: 0.95rem; line-height: 1.5;
+    background: white;
+  }
+  .buttons { display: flex; gap: 1rem; }
+</style>
+</head>
+<body>
+
+<!-- ============ Start screen ============ -->
+<section id="start-screen" class="screen active">
+  <button id="start-button">Start 5 Minutes of Writing</button>
+  <p>Keep typing. If you pause for more than 2 seconds, the screen starts turning red.
+     Pause for 7 seconds and everything you've written is deleted.</p>
+</section>
+
+<!-- ============ Writing screen ============ -->
+<section id="writing-screen" class="screen">
+  <div id="red-overlay"></div>
+  <div class="top-bar">
+    <span id="clock">5:00</span>
+    <span id="word-count">0 words</span>
+  </div>
+  <textarea id="editor" spellcheck="false" autocomplete="off"
+            placeholder="Start typing. The clock starts with your first keystroke."></textarea>
+  <div id="warning">Keep writing!</div>
+</section>
+
+<!-- ============ Done screen ============ -->
+<section id="done-screen" class="screen">
+  <h1>Time's up.</h1>
+  <p id="done-summary"></p>
+  <textarea id="final-text" readonly></textarea>
+  <div class="buttons">
+    <button id="copy-button">Copy text</button>
+    <button id="restart-button" class="secondary">Start again</button>
+  </div>
+</section>
+
+<script>
+  // ---------- Settings (all in milliseconds) ----------
+  const SESSION_LENGTH = 5 * 60 * 1000;  // total writing time
+  const GRACE_PERIOD   = 2 * 1000;       // pause allowed before the screen starts turning red
+  const FADE_LENGTH    = 5 * 1000;       // time from first hint of red to deletion (7 seconds in all)
+
+  // ---------- State ----------
+  let sessionStart = null;   // set on the first keystroke
+  let lastInput = null;      // time of the most recent keystroke
+  let deletions = 0;
+  let tick = null;
+  let lastTickSound = 0;     // time the last ticking sound played
+  let audio = null;          // created on the Start click, as browsers require
+
+  // A short, quiet click. Higher pitch as the danger grows.
+  function playTick(level) {
+    if (!audio) return;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = 800 + level * 600;
+    gain.gain.setValueAtTime(0.25, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.05);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + 0.05);
+  }
+
+  const $ = id => document.getElementById(id);
+  let editor = $("editor");
+
+  function showScreen(id) {
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    $(id).classList.add("active");
+  }
+
+  function countWords(text) {
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    return words.length;
+  }
+
+  function formatClock(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+  }
+
+  function setDanger(level) {
+    // level runs from 0 (safe) to 1 (about to delete)
+    $("red-overlay").style.opacity = level * 0.85;
+    editor.style.opacity = 1 - level * 0.7;
+    $("warning").style.opacity = level > 0 ? 1 : 0;
+  }
+
+  // Swap in a brand-new textarea so the browser's undo history cannot bring the text back.
+  function eraseText() {
+    if (editor.value.length > 0) deletions += 1;
+    const fresh = editor.cloneNode(false);
+    fresh.value = "";
+    fresh.placeholder = "Deleted. Start again — the clock is still running.";
+    editor.replaceWith(fresh);
+    editor = fresh;
+    attachEditorListeners();
+    editor.focus();
+    lastInput = Date.now();  // the next red-out needs another full pause
+    setDanger(0);
+    $("word-count").textContent = "0 words — deleted!";
+  }
+
+  function onInput(event) {
+    $("word-count").textContent = countWords(editor.value) + " words";
+    // Only new characters count as writing; deleting does not reset the danger clock.
+    if (!event.inputType.startsWith("insert")) return;
+    const now = Date.now();
+    if (sessionStart === null) sessionStart = now;
+    lastInput = now;
+    setDanger(0);
+  }
+
+  function attachEditorListeners() {
+    editor.addEventListener("input", onInput);
+    editor.addEventListener("paste", e => e.preventDefault());  // no pasting in old work
+    editor.addEventListener("blur", () => { if (tick) editor.focus(); });
+  }
+
+  function update() {
+    if (sessionStart === null) return;  // waiting for the first keystroke
+    const now = Date.now();
+
+    const remaining = SESSION_LENGTH - (now - sessionStart);
+    $("clock").textContent = formatClock(remaining);
+    if (remaining <= 0) return finish();
+
+    const idle = now - lastInput;
+    if (idle <= GRACE_PERIOD) return setDanger(0);
+    const level = (idle - GRACE_PERIOD) / FADE_LENGTH;
+    if (level >= 1) return eraseText();
+    setDanger(level);
+
+    // Tick while the screen turns red, faster as deletion nears (every 0.6s down to 0.2s).
+    if (now - lastTickSound >= 600 - level * 400) {
+      playTick(level);
+      lastTickSound = now;
+    }
+  }
+
+  function start() {
+    sessionStart = null;
+    lastInput = null;
+    deletions = 0;
+    editor.value = "";
+    editor.placeholder = "Start typing. The clock starts with your first keystroke.";
+    $("clock").textContent = formatClock(SESSION_LENGTH);
+    $("word-count").textContent = "0 words";
+    setDanger(0);
+    showScreen("writing-screen");
+    editor.focus();
+    audio = audio || new AudioContext();
+    audio.resume();
+    tick = setInterval(update, 50);
+  }
+
+  function finish() {
+    clearInterval(tick);
+    tick = null;
+    setDanger(0);
+    const text = editor.value;
+    $("final-text").value = text;
+    const words = countWords(text);
+    const deletedNote = deletions === 0 ? "No deletions." :
+      deletions === 1 ? "Your text was deleted once." : `Your text was deleted ${deletions} times.`;
+    $("done-summary").textContent = `${words} words. ${deletedNote}`;
+    $("copy-button").textContent = "Copy text";
+    showScreen("done-screen");
+  }
+
+  async function copyText() {
+    const box = $("final-text");
+    try {
+      await navigator.clipboard.writeText(box.value);
+    } catch {
+      box.select();
+      document.execCommand("copy");
+    }
+    $("copy-button").textContent = "Copied!";
+  }
+
+  // Warn before leaving mid-session so the tab isn't closed by accident.
+  window.addEventListener("beforeunload", e => { if (tick) e.preventDefault(); });
+
+  $("start-button").addEventListener("click", start);
+  $("copy-button").addEventListener("click", copyText);
+  $("restart-button").addEventListener("click", () => showScreen("start-screen"));
+  attachEditorListeners();
+</script>
+</body>
+</html>
