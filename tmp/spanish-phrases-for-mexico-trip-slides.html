@@ -25,6 +25,7 @@
     cursor: default;
     user-select: none;
   }
+  body.hide-cursor { cursor: none; }
 
   .slide {
     position: absolute;
@@ -217,12 +218,27 @@
     else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); show(current - 1); }
     else if (e.key === "Home") show(0);
     else if (e.key === "End") show(slides.length - 1);
-    else if (e.key === "f" || e.key === "F") {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen();
-    }
+    else if (e.key === "f" || e.key === "F") toggleFullscreen();
   });
   document.addEventListener("click", next);
+
+  // Full screen, with the webkit-prefixed fallback for older Safari
+  function toggleFullscreen() {
+    const root = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+    }
+  }
+
+  // Hide the mouse pointer after 2 seconds without movement
+  let cursorTimer;
+  document.addEventListener("mousemove", () => {
+    document.body.classList.remove("hide-cursor");
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(() => document.body.classList.add("hide-cursor"), 2000);
+  });
 
   show(current);
 </script>
