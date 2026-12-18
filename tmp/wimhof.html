@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Wim Hof breathing coach. One round is: a set of breaths (default 30) with a
-  2.5-second inhale and a 2.5-second exhale, then a breath retention timed by
+  2-second inhale and a 1.5-second exhale, then a breath retention timed by
   a stopwatch, then a recovery breath: an inhale held for 15 seconds. The
   start screen carries a one-line safety reminder. The Stop button ends the
   retention; after the recovery breath the app returns to the start screen
@@ -381,8 +381,8 @@
 /* ============================================================
    Settings
    ============================================================ */
-const INHALE_SECONDS = 2.5;
-const EXHALE_SECONDS = 2.5;
+const INHALE_SECONDS = 2.0;
+const EXHALE_SECONDS = 1.5;
 const BREATH_SECONDS = INHALE_SECONDS + EXHALE_SECONDS;
 const SETTLE_SECONDS = 3;   // silent "3, 2, 1" before the first inhale
 const RECOVERY_SECONDS = 15;   // recovery breath: held this long after the inhale
