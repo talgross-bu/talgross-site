@@ -1,0 +1,784 @@
+<!doctype html>
+<!--
+  Box breathing coach. Inhale, hold, exhale, hold, all the same length. The
+  outline of a square is traced one side per phase: up to inhale, across to
+  hold, down to exhale, back to hold. No words appear during a session.
+  Single self-contained file: the three cues are synthesized, not recorded.
+  Sound is off until the speaker button in the corner is tapped, and the cues
+  mix with music from another app instead of pausing it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2b24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Box">
+<title>Box Breathing</title>
+<style>
+  /* ---------- Colors and type ---------- */
+  :root {
+    color-scheme: dark;
+    --forest: #1f2b24;
+    --sage: #a9c4a6;
+    --text-on-forest: #dfe8dc;
+    --text-on-sage: #1f2b24;
+    --muted: #8fa38d;
+    --line: #4a5e50;
+    --font: "Avenir Next", "Avenir", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body {
+    height: 100%;
+    background: var(--forest);
+    color: var(--text-on-forest);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+  button, label { touch-action: manipulation; cursor: pointer; }
+  button:focus-visible, input:focus-visible + span {
+    outline: 2px solid var(--text-on-forest);
+    outline-offset: 3px;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---------- Start screen ---------- */
+  #start-screen {
+    height: 100dvh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: 1.6rem;
+    padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px)
+             calc(var(--safe-bottom) + 16px) calc(var(--safe-left) + 16px);
+    text-align: center;
+  }
+  h1 {
+    font-weight: 400;
+    font-size: 1rem;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .setting { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; }
+  .setting-label, #duration-line {
+    color: var(--muted);
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .stepper { display: flex; align-items: center; gap: clamp(1.2rem, 6vw, 2.4rem); }
+  #seconds-display {
+    width: 2ch;
+    font: 300 6rem/1 var(--font);
+    font-variant-numeric: tabular-nums;
+  }
+  .step-button {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--sage);
+    font: 200 2rem/1 var(--font);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0 4px;
+    transition: background 0.2s, border-color 0.2s, transform 0.12s, opacity 0.2s;
+  }
+  .step-button:hover { border-color: var(--sage); }
+  .step-button:active { background: rgba(169, 196, 166, 0.15); transform: scale(0.94); }
+  .step-button:disabled { opacity: 0.25; cursor: default; transform: none; background: transparent; }
+
+  .minute-choices { display: flex; gap: 8px; }
+  .minute-choices label { position: relative; }
+  .minute-choices input { position: absolute; inset: 0; opacity: 0; }
+  .minute-choices span {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    color: var(--sage);
+    font-size: 1.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .minute-choices span:hover { border-color: var(--sage); }
+  .minute-choices input:checked + span {
+    background: var(--sage);
+    border-color: var(--sage);
+    color: var(--text-on-sage);
+  }
+  #start-button {
+    font: 500 1rem var(--font);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-on-sage);
+    background: var(--sage);
+    border: none;
+    border-radius: 999px;
+    padding: 1rem 2.8rem;
+    transition: transform 0.2s;
+  }
+  #start-button:hover { transform: scale(1.03); }
+
+  /* Phones on their side: the two settings sit next to each other. */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #start-screen {
+      display: grid;
+      grid-template-columns: auto auto;
+      justify-content: center;
+      align-content: safe center;
+      justify-items: center;
+      gap: 1rem clamp(1.5rem, 6vw, 3.5rem);
+    }
+    .stepper { gap: 1rem; }
+    h1, #duration-line, #start-button { grid-column: 1 / -1; }
+    #seconds-display { font-size: 4.5rem; }
+  }
+
+  /* ---------- Corner buttons: sound (both screens) and stop ---------- */
+  .corner-button {
+    position: fixed;
+    top: calc(var(--safe-top) + 14px);
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--sage);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+  }
+  .corner-button svg { width: 26px; height: 26px; }
+  #sound-button { left: calc(var(--safe-left) + 14px); }
+  #stop-button { right: calc(var(--safe-right) + 14px); color: var(--muted); }
+  #sound-button.on .slash, #sound-button:not(.on) .waves { display: none; }
+
+  /* ---------- Session screen ---------- */
+  #session-screen { display: none; }
+  #session-screen.active {
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  }
+  /* As large as fits while clearing the corner buttons, which are above and
+     below the square in portrait and beside it in landscape. */
+  #square-area {
+    --free-width: calc(100vw - var(--safe-left) - var(--safe-right));
+    --free-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+    --size: min(600px, max(
+      min(var(--free-width), var(--free-height) - 128px),
+      min(var(--free-height), var(--free-width) - 128px)));
+    position: relative;
+    flex: none;
+    width: var(--size);
+    height: var(--size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #square { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0.2s; }
+  .paused #square { opacity: 0.45; }
+  #square path { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #track { stroke: var(--sage); opacity: 0.2; }
+  #finished-line, #trace-line { stroke: var(--sage); }
+  #corner-pulse { fill: none; stroke: var(--text-on-forest); stroke-width: 0.7; }
+  #dot-core { fill: #f2f8f0; }
+
+  #center-controls {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  #pause-button {
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--sage);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #pause-button svg { width: 30px; height: 30px; }
+  #pause-button .play-icon, .paused #pause-button .pause-icon { display: none; }
+  .paused #pause-button .play-icon { display: block; }
+  .paused #pause-button { background: var(--sage); color: var(--text-on-sage); }
+  #time-display { color: var(--muted); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #dot, #corner-pulse { display: none; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<button id="sound-button" class="corner-button" aria-label="Unmute sound">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 9.5h3l4.5-4v13l-4.5-4H4z"/>
+    <path class="waves" d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10"/>
+    <path class="slash" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>
+  </svg>
+</button>
+
+<main id="start-screen">
+  <h1>Box Breathing</h1>
+  <div class="setting">
+    <div class="stepper">
+      <button class="step-button" id="minus-button" aria-label="Shorter sides">−</button>
+      <div id="seconds-display" aria-live="polite"></div>
+      <button class="step-button" id="plus-button" aria-label="Longer sides">+</button>
+    </div>
+    <div class="setting-label">seconds per side</div>
+  </div>
+  <div class="setting">
+    <div class="minute-choices" role="radiogroup" aria-label="Session length">
+      <label><input type="radio" name="minutes" value="1" aria-label="1 minute"><span>1</span></label>
+      <label><input type="radio" name="minutes" value="3" aria-label="3 minutes"><span>3</span></label>
+      <label><input type="radio" name="minutes" value="5" aria-label="5 minutes"><span>5</span></label>
+      <label><input type="radio" name="minutes" value="10" aria-label="10 minutes"><span>10</span></label>
+      <label><input type="radio" name="minutes" value="unlimited" aria-label="Unlimited"><span>∞</span></label>
+    </div>
+    <div class="setting-label">minutes</div>
+  </div>
+  <div id="duration-line"></div>
+  <button id="start-button">Start</button>
+</main>
+
+<section id="session-screen" aria-label="Breathing session">
+  <div id="square-area">
+    <!-- The square runs from 0 to 100; the margin leaves room for the glow. -->
+    <svg id="square" viewBox="-10 -10 120 120" role="img"
+         aria-label="A square traced one side at a time: up to inhale, across to hold, down to exhale, back to hold">
+      <defs>
+        <radialGradient id="glow">
+          <stop offset="0" stop-color="#dfeedc" stop-opacity="0.75"/>
+          <stop offset="0.4" stop-color="#a9c4a6" stop-opacity="0.28"/>
+          <stop offset="1" stop-color="#a9c4a6" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <!-- pathLength 4 makes one unit of dash equal one side, or one phase. -->
+      <path id="track" pathLength="4"/>
+      <path id="finished-line" pathLength="4"/>
+      <path id="trace-line" pathLength="4"/>
+      <circle id="corner-pulse"/>
+      <g id="dot">
+        <circle r="8" fill="url(#glow)"/>
+        <circle id="dot-core" r="1.9"/>
+      </g>
+    </svg>
+    <div id="center-controls">
+      <button id="pause-button" aria-label="Pause">
+        <svg class="pause-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/>
+        </svg>
+        <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7z"/>
+        </svg>
+      </button>
+      <div id="time-display" role="timer"></div>
+    </div>
+  </div>
+  <button id="stop-button" class="corner-button" aria-label="Stop session">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+         stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+</section>
+
+<div id="announcement" class="visually-hidden" role="status"></div>
+
+<script>
+/* ============================================================
+   Settings
+   ============================================================ */
+const PHASE_CUES = ["inhale", "hold", "exhale", "hold"];   // both holds share one cue
+const MIN_PHASE_SECONDS = 3;
+const MAX_PHASE_SECONDS = 8;
+const DEFAULT_PHASE_SECONDS = 4;
+const MINUTE_CHOICES = ["1", "3", "5", "10", "unlimited"];
+const DEFAULT_MINUTES = "3";
+
+const START_LEAD_MS = 1000;     // a moment to settle before the first inhale
+const RESUME_LEAD_MS = 150;     // lets the audio wake up before the replayed cue
+const CUE_LOOKAHEAD_MS = 200;   // cues are handed to the audio clock this early
+const CUE_GRACE_MS = 400;       // a cue later than this is skipped
+const FADE_MS = 1500;           // finished square fading away
+const PULSE_MS = 700;           // ring at the corner when a phase starts
+
+const SQUARE_SIZE = 100;
+const CORNER_RADIUS = 8;
+
+const SECONDS_STORAGE_KEY = "box-breathing-phase-seconds";
+const MINUTES_STORAGE_KEY = "box-breathing-session-minutes";
+const SOUND_STORAGE_KEY = "box-breathing-sound-on";
+
+/* ============================================================
+   Timing and geometry: pure functions, no drawing or audio
+   ============================================================ */
+// Sides in the session: whole cycles only, so time running out mid-cycle
+// still finishes that cycle.
+function countPhases(minutes, phaseMs) {
+  if (minutes === "unlimited") return Infinity;
+  return 4 * Math.ceil(Number(minutes) * 60000 / (4 * phaseMs));
+}
+
+// Where a session is, given the time since its first inhale began.
+// index counts every phase so far; side is 0 to 3; progress is 0 to 1.
+function phaseAt(elapsedMs, phaseMs) {
+  const elapsed = Math.max(0, elapsedMs);
+  const index = Math.floor(elapsed / phaseMs);
+  const msIntoPhase = elapsed - index * phaseMs;
+  return { index, side: index % 4, msIntoPhase, progress: msIntoPhase / phaseMs };
+}
+
+// Reduced motion: the line grows once per second instead of continuously.
+function steppedProgress(msIntoPhase, phaseMs) {
+  return Math.floor(msIntoPhase / 1000) * 1000 / phaseMs;
+}
+
+// The dot's position. Each side runs from the middle of one rounded corner to
+// the middle of the next, so all four are equally long and phases change at
+// exactly the corners. The left side is computed, then turned clockwise.
+function pointOnSquare(side, progress) {
+  const size = SQUARE_SIZE, r = CORNER_RADIUS;
+  const halfCorner = r * Math.PI / 4;
+  const straight = size - 2 * r;
+  const distance = progress * (straight + 2 * halfCorner);
+  let x, y;
+  if (distance < halfCorner) {
+    const angle = Math.PI / 4 - distance / r;
+    x = r - r * Math.cos(angle);
+    y = size - r + r * Math.sin(angle);
+  } else if (distance <= halfCorner + straight) {
+    x = 0;
+    y = size - r - (distance - halfCorner);
+  } else {
+    const angle = (distance - halfCorner - straight) / r;
+    x = r - r * Math.cos(angle);
+    y = r - r * Math.sin(angle);
+  }
+  for (let turn = 0; turn < side; turn++) [x, y] = [size - y, x];
+  return { x, y };
+}
+
+function formatMinutes(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
+/* ============================================================
+   Page elements
+   ============================================================ */
+const startScreen = document.getElementById("start-screen");
+const sessionScreen = document.getElementById("session-screen");
+const secondsDisplay = document.getElementById("seconds-display");
+const minusButton = document.getElementById("minus-button");
+const plusButton = document.getElementById("plus-button");
+const minuteInputs = [...document.querySelectorAll("input[name=minutes]")];
+const durationLine = document.getElementById("duration-line");
+const startButton = document.getElementById("start-button");
+const pauseButton = document.getElementById("pause-button");
+const stopButton = document.getElementById("stop-button");
+const soundButton = document.getElementById("sound-button");
+const timeDisplay = document.getElementById("time-display");
+const announcement = document.getElementById("announcement");
+const finishedLine = document.getElementById("finished-line");
+const traceLine = document.getElementById("trace-line");
+const cornerPulse = document.getElementById("corner-pulse");
+const dot = document.getElementById("dot");
+
+/* ============================================================
+   Remembered settings (the app still works if storage is blocked)
+   ============================================================ */
+function loadSetting(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function saveSetting(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch (e) {}
+}
+
+let phaseSeconds = DEFAULT_PHASE_SECONDS;
+let sessionMinutes = DEFAULT_MINUTES;
+
+function setPhaseSeconds(seconds) {
+  phaseSeconds = Math.min(MAX_PHASE_SECONDS, Math.max(MIN_PHASE_SECONDS, seconds));
+  secondsDisplay.textContent = phaseSeconds;
+  minusButton.disabled = phaseSeconds === MIN_PHASE_SECONDS;
+  plusButton.disabled = phaseSeconds === MAX_PHASE_SECONDS;
+  updateDurationLine();
+}
+
+function setSessionMinutes(minutes) {
+  sessionMinutes = minutes;
+  minuteInputs.forEach((input) => { input.checked = input.value === minutes; });
+  updateDurationLine();
+}
+
+function updateDurationLine() {
+  const phases = countPhases(sessionMinutes, phaseSeconds * 1000);
+  durationLine.textContent = phases === Infinity
+    ? "Until you stop"
+    : `${phases / 4} cycles · ${formatMinutes(phases * phaseSeconds)}`;
+}
+
+function changePhaseSeconds(step) {
+  setPhaseSeconds(phaseSeconds + step);
+  saveSetting(SECONDS_STORAGE_KEY, phaseSeconds);
+}
+
+minusButton.addEventListener("click", () => changePhaseSeconds(-1));
+plusButton.addEventListener("click", () => changePhaseSeconds(+1));
+minuteInputs.forEach((input) => input.addEventListener("change", () => {
+  setSessionMinutes(input.value);
+  saveSetting(MINUTES_STORAGE_KEY, input.value);
+}));
+
+const savedSeconds = parseInt(loadSetting(SECONDS_STORAGE_KEY), 10);
+const savedMinutes = loadSetting(MINUTES_STORAGE_KEY);
+setPhaseSeconds(Number.isInteger(savedSeconds) ? savedSeconds : DEFAULT_PHASE_SECONDS);
+setSessionMinutes(MINUTE_CHOICES.includes(savedMinutes) ? savedMinutes : DEFAULT_MINUTES);
+
+/* ============================================================
+   The three cues
+   ============================================================ */
+const CUES = {
+  inhale: [392, 523.25, 659.25],
+  hold:   [523.25],
+  exhale: [659.25, 523.25, 392],
+};
+
+function playCue(ctx, name, t = ctx.currentTime + 0.02, out = ctx.destination) {
+  const notes = CUES[name], moving = notes.length > 1;
+
+  notes.forEach((f, i) => {
+    const s = t + i * 0.22, len = moving ? 0.9 : 1.4;
+    [[1, 0.22], [2, 0.035]].forEach(([mult, vol]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f * mult;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(vol, s + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + len);
+      o.connect(g).connect(out);
+      o.start(s);
+      o.stop(s + len + 0.05);
+    });
+  });
+  if (!moving) return;
+
+  const d = 1.2, up = name === 'inhale';
+  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * d), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const n = ctx.createBufferSource(), q = ctx.createBiquadFilter(), g = ctx.createGain();
+  n.buffer = buf;
+  q.type = 'bandpass';
+  q.Q.value = 1.2;
+  q.frequency.setValueAtTime(up ? 400 : 1800, t);
+  q.frequency.exponentialRampToValueAtTime(up ? 1800 : 400, t + d);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.09, t + (up ? 0.8 : 0.2));
+  g.gain.linearRampToValueAtTime(0, t + d);
+  n.connect(q).connect(g).connect(out);
+  n.start(t);
+}
+
+/* ============================================================
+   Sound: off by default, created only from a tap while it is on
+   ============================================================ */
+let soundOn = false;
+let audioContext = null;
+let cueOutput = null;       // gain node shared by the current cues
+let nextCueIndex = 0;       // the next phase whose cue has not been handled
+
+// Call only from a tap or key press, as iOS requires.
+function wakeAudio() {
+  if (!soundOn) return;
+  try {
+    if (!audioContext) {
+      // Tell Safari this sound should mix with music from other apps, not pause it.
+      if (navigator.audioSession) navigator.audioSession.type = "ambient";
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    audioContext.resume().catch(() => {});
+  } catch (e) { console.warn("Sound is not available:", e); }
+}
+
+// Silence everything playing or scheduled. Later cues get a fresh gain node.
+// The few-millisecond fade avoids a click.
+function cutSound() {
+  if (!cueOutput) return;
+  cueOutput.gain.setTargetAtTime(0, audioContext.currentTime, 0.004);
+  cueOutput = null;
+}
+
+// Hand the next cue to the audio clock shortly before its phase begins.
+function scheduleCues() {
+  if (!soundOn || nextCueIndex >= session.totalPhases) return;
+  const msUntilCue = session.startMs + nextCueIndex * session.phaseMs - performance.now();
+  if (msUntilCue > CUE_LOOKAHEAD_MS) return;
+  if (audioContext?.state === "running" && msUntilCue > -CUE_GRACE_MS) {
+    if (!cueOutput) {
+      cueOutput = audioContext.createGain();
+      cueOutput.connect(audioContext.destination);
+    }
+    const cueTime = audioContext.currentTime + Math.max(0, msUntilCue / 1000);
+    playCue(audioContext, PHASE_CUES[nextCueIndex % 4], cueTime, cueOutput);
+    nextCueIndex++;
+  } else if (msUntilCue <= -CUE_GRACE_MS) {
+    nextCueIndex++;   // too late to be useful
+  }
+}
+
+function setSoundOn(on) {
+  soundOn = on;
+  soundButton.classList.toggle("on", on);
+  soundButton.setAttribute("aria-label", on ? "Mute sound" : "Unmute sound");
+}
+
+function toggleSound() {
+  setSoundOn(!soundOn);
+  saveSetting(SOUND_STORAGE_KEY, soundOn);
+  if (!soundOn) return cutSound();
+  wakeAudio();
+  // Mid-session, the first cue heard is the next phase's.
+  if (session.state === "running") {
+    const elapsed = performance.now() - session.startMs;
+    nextCueIndex = elapsed < 0 ? 0 : phaseAt(elapsed, session.phaseMs).index + 1;
+  }
+}
+
+soundButton.addEventListener("click", toggleSound);
+setSoundOn(loadSetting(SOUND_STORAGE_KEY) === "true");
+
+/* ============================================================
+   Keep the screen awake during a session
+   ============================================================ */
+let wakeLock = null;
+
+async function requestWakeLock() {
+  if (!("wakeLock" in navigator)) return;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    releaseWakeLock();
+    wakeLock = lock;
+    if (session.state !== "running") releaseWakeLock();   // paused while waiting
+  } catch (e) {}
+}
+
+function releaseWakeLock() {
+  if (wakeLock) wakeLock.release().catch(() => {});
+  wakeLock = null;
+}
+
+/* ============================================================
+   Drawing: everything is a function of the time into the session
+   ============================================================ */
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+// The outline as a path, starting mid-corner at the bottom left like the dot.
+function buildSquarePath() {
+  const s = SQUARE_SIZE, r = CORNER_RADIUS;
+  const start = pointOnSquare(0, 0);
+  const arcTo = (x, y) => `A${r} ${r} 0 0 1 ${x} ${y}`;
+  return `M${start.x} ${start.y}${arcTo(0, s - r)}L0 ${r}${arcTo(r, 0)}L${s - r} 0` +
+    `${arcTo(s, r)}L${s} ${s - r}${arcTo(s - r, s)}L${r} ${s}${arcTo(start.x, start.y)}`;
+}
+for (const id of ["track", "finished-line", "trace-line"]) {
+  document.getElementById(id).setAttribute("d", buildSquarePath());
+}
+
+function drawSession(elapsedMs) {
+  const { phaseMs, totalPhases } = session;
+  const now = phaseAt(elapsedMs, phaseMs);
+  const finished = now.index >= totalPhases;
+  const progress = finished ? 0
+    : reducedMotion.matches ? steppedProgress(now.msIntoPhase, phaseMs) : now.progress;
+
+  // The line so far, in sides. The long gap hides the rest of the outline.
+  const sidesDrawn = finished ? 0 : now.side + progress;
+  traceLine.style.visibility = sidesDrawn > 0 ? "visible" : "hidden";
+  traceLine.setAttribute("stroke-dasharray", `${sidesDrawn} 8`);
+
+  // The previous square fades while the next one begins.
+  const fading = now.index > 0 && now.side === 0;
+  finishedLine.style.opacity = fading ? Math.max(0, 1 - now.msIntoPhase / FADE_MS) : 0;
+
+  const tip = pointOnSquare(now.side, progress);
+  dot.setAttribute("transform", `translate(${tip.x} ${tip.y})`);
+  dot.style.opacity = finished ? finishedLine.style.opacity : 1;
+
+  // A ring spreads from the corner where this phase began.
+  const corner = pointOnSquare(now.side, 0);
+  const pulse = elapsedMs < 0 ? 1 : Math.min(1, now.msIntoPhase / PULSE_MS);
+  cornerPulse.setAttribute("cx", corner.x);
+  cornerPulse.setAttribute("cy", corner.y);
+  cornerPulse.setAttribute("r", 2.5 + 6 * pulse);
+  cornerPulse.style.opacity = 0.6 * (1 - pulse);
+
+  // Time left, or time so far when the session is unlimited.
+  const elapsedSeconds = Math.max(0, elapsedMs) / 1000;
+  const shownSeconds = totalPhases === Infinity
+    ? Math.floor(elapsedSeconds)
+    : Math.max(0, Math.ceil(totalPhases * phaseMs / 1000 - elapsedSeconds));
+  const timeText = formatMinutes(shownSeconds);
+  if (timeDisplay.textContent !== timeText) timeDisplay.textContent = timeText;
+}
+
+/* ============================================================
+   Session: start, pause, resume, stop
+   ============================================================ */
+const session = {
+  state: "idle",        // idle, running or paused
+  startMs: 0,           // performance.now() when the first inhale begins
+  phaseMs: 0,
+  totalPhases: 0,
+  phaseIndex: 0,        // the phase on screen, for resuming
+};
+let animationFrameId = null;
+
+// Run from the beginning of the given phase, which starts after leadMs.
+function runFromPhase(index, leadMs) {
+  wakeAudio();
+  session.state = "running";
+  session.phaseIndex = index;
+  session.startMs = performance.now() + leadMs - index * session.phaseMs;
+  nextCueIndex = index;
+  sessionScreen.classList.remove("paused");
+  pauseButton.setAttribute("aria-label", "Pause");
+  requestWakeLock();
+  animationFrameId = requestAnimationFrame(tick);
+}
+
+function tick(nowMs) {
+  // Never draw earlier than the phase being resumed.
+  const elapsed = nowMs - session.startMs;
+  const shownElapsed = session.phaseIndex > 0
+    ? Math.max(elapsed, session.phaseIndex * session.phaseMs) : elapsed;
+  session.phaseIndex = phaseAt(shownElapsed, session.phaseMs).index;
+  drawSession(shownElapsed);
+  scheduleCues();
+  if (shownElapsed >= session.totalPhases * session.phaseMs + FADE_MS) {
+    endSession("Session finished");
+    return;
+  }
+  animationFrameId = requestAnimationFrame(tick);
+}
+
+function startSession() {
+  if (session.state !== "idle") return;
+  session.phaseMs = phaseSeconds * 1000;
+  session.totalPhases = countPhases(sessionMinutes, session.phaseMs);
+  startScreen.style.display = "none";
+  sessionScreen.classList.add("active");
+  announcement.textContent = "Session started";
+  drawSession(-START_LEAD_MS);
+  runFromPhase(0, START_LEAD_MS);
+  pauseButton.focus({ preventScroll: true });
+}
+
+function pauseSession() {
+  if (session.state !== "running") return;
+  // Already complete and only fading out: nothing left to pause.
+  if (session.phaseIndex >= session.totalPhases) return endSession("Session finished");
+  session.state = "paused";
+  cancelAnimationFrame(animationFrameId);
+  cutSound();
+  releaseWakeLock();
+  sessionScreen.classList.add("paused");
+  pauseButton.setAttribute("aria-label", "Resume");
+  announcement.textContent = "Paused";
+}
+
+function togglePause() {
+  if (session.state === "running") {
+    pauseSession();
+  } else if (session.state === "paused") {
+    announcement.textContent = "Resumed";
+    runFromPhase(session.phaseIndex, RESUME_LEAD_MS);
+  }
+}
+
+function endSession(message) {
+  if (session.state === "idle") return;
+  session.state = "idle";
+  cancelAnimationFrame(animationFrameId);
+  cutSound();
+  releaseWakeLock();
+  sessionScreen.classList.remove("active", "paused");
+  startScreen.style.display = "";
+  announcement.textContent = message;
+  startButton.focus({ preventScroll: true });
+}
+
+startButton.addEventListener("click", startSession);
+pauseButton.addEventListener("click", togglePause);
+stopButton.addEventListener("click", () => endSession("Session stopped"));
+
+// Leaving the page pauses. Suspending the audio too means the tap on resume
+// restarts it cleanly; iPhones can otherwise come back silent.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden") return;
+  pauseSession();
+  if (audioContext) audioContext.suspend().catch(() => {});
+});
+
+/* ============================================================
+   Keyboard: arrows and Enter to set up and start; Space to pause,
+   Escape to stop, M for sound
+   ============================================================ */
+document.addEventListener("keydown", (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const onButton = e.target.closest?.("button");
+  if (e.key === "m" || e.key === "M") return toggleSound();
+  if (session.state !== "idle") {
+    if (e.key === "Escape") endSession("Session stopped");
+    if (e.key === " " && !onButton) { e.preventDefault(); togglePause(); }
+    return;
+  }
+  if (e.key === "Enter" && !onButton) { e.preventDefault(); startSession(); }
+  if (e.target.name === "minutes") return;   // arrows move between the choices
+  if (e.key === "ArrowUp" || e.key === "ArrowRight") changePhaseSeconds(+1);
+  if (e.key === "ArrowDown" || e.key === "ArrowLeft") changePhaseSeconds(-1);
+});
+</script>
+</body>
+</html>
